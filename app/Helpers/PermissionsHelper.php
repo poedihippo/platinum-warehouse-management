@@ -140,16 +140,6 @@ class PermissionsHelper
                 'invoice_export_xml',
             ],
 
-            // for spg
-            'order_access' => [
-                'order_read',
-                'order_create',
-                'order_edit',
-                'order_delete',
-                // 'order_print',
-                'order_export_xml',
-            ],
-
             'delivery_order_access' => [
                 'delivery_order_read',
                 'delivery_order_create',
@@ -310,19 +300,10 @@ class PermissionsHelper
                 'invoice_delete',
                 // 'invoice_print',
                 'invoice_export_xml',
-
-                'order_access',
-                'order_read',
-                'order_create',
-                'order_edit',
-                'order_delete',
-                // 'order_print',
-                'order_export_xml',
             ],
             'delivery_order_access' => ['sales_order_read', 'payment_access', 'payment_read', 'payment_create', 'payment_edit', 'payment_delete'],
             'product_access' => ['product_category_read', 'product_brand_read', 'product_unit_read'],
             'user_access' => ['role_read'],
-            'order_access' => ['product_unit_read'],
             default => [],
         };
     }

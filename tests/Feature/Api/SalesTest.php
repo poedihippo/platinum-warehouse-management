@@ -141,34 +141,15 @@ class SalesTest extends TestCase
         $this->assertTrue(StockHistory::where('is_increment', 1)->where('user_id', $admin->id)->exists());
     }
 
-    public function test_spg_order_store_convert_and_destroy(): void
+    public function test_spg_order_endpoints_are_removed(): void
     {
-        [, $warehouse, $unit] = $this->context();
-        $reseller = $this->makeUser(['type' => 'customer_event']);
-        $spg = $this->actingAsStaff(['order_create', 'order_delete'], [], ['type' => 'spg']);
-        $payload = [
-            'type' => 'pickup', 'reseller_id' => $reseller->id, 'customer_name' => 'Walk In',
-            'items' => [['product_unit_id' => $unit->id, 'qty' => 1, 'unit_price' => 10000, 'tax' => 0, 'total_price' => 10000]],
-        ];
-
-        $created = $this->postJson('/api/orders', $payload)->assertStatus(201);
-        $order = SalesOrder::findOrFail($created->json('data.id'));
-        $this->assertSame('', (string) $order->invoice_no);
-        $this->assertSame($spg->id, $order->spg_id);
-
-        $this->putJson("/api/orders/{$order->id}/convert-so", ['type' => 'pickup', 'reseller_id' => $reseller->id, 'warehouse_id' => $warehouse->id, 'transaction_date' => '2026-10-01 10:00:00', 'shipment_estimation_datetime' => '2026-10-01 10:00:00', 'shipment_fee' => 0, 'additional_discount' => 0, 'is_additional_discount_percentage' => true, 'items' => [['product_unit_id' => $unit->id, 'qty' => 1, 'unit_price' => 10000, 'tax' => 0, 'total_price' => 10000, 'warehouse_id' => $warehouse->id]]])
-            ->assertStatus(400)->assertExactJson(['message' => 'Anda tidak dapat mengkonversi invoice ini']);
-
         $this->actingAsAdmin();
-        $this->putJson("/api/orders/{$order->id}/convert-so", ['type' => 'pickup', 'reseller_id' => $reseller->id, 'warehouse_id' => $warehouse->id, 'transaction_date' => '2026-10-01 10:00:00', 'shipment_estimation_datetime' => '2026-10-01 10:00:00', 'shipment_fee' => 0, 'additional_discount' => 0, 'is_additional_discount_percentage' => true, 'items' => [['product_unit_id' => $unit->id, 'qty' => 1, 'unit_price' => 10000, 'tax' => 0, 'total_price' => 10000, 'warehouse_id' => $warehouse->id]]])
-            ->assertOk();
-        $this->assertStringStartsWith('IIPE-', $order->fresh()->invoice_no);
-        $this->assertTrue(StockHistory::where('description', 'Create SO invoice '.$order->fresh()->invoice_no)->where('is_increment', 0)->exists());
 
-        $this->deleteJson("/api/orders/{$order->id}")
-            ->assertStatus(400)->assertExactJson(['message' => 'Quotation sudah diconvert menjadi Invoice. Tidak dapat dihapus']);
-        $this->getJson("/api/orders/{$order->id}")->assertOk()->assertJsonPath('data.id', $order->id);
-        $this->getJson('/api/orders?filter[spg_id]='.$spg->id)->assertOk()->assertJsonPath('data.0.id', $order->id);
+        $this->getJson('/api/orders')->assertNotFound();
+        $this->postJson('/api/orders', [])->assertNotFound();
+        $this->getJson('/api/orders/1')->assertNotFound();
+        $this->putJson('/api/orders/1/convert-so', [])->assertNotFound();
+        $this->getJson('/api/orders/1/details')->assertNotFound();
     }
 
     public function test_sales_order_items_endpoints(): void

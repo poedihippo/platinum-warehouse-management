@@ -100,9 +100,7 @@ warehouse-ability token**:
   both `ProductUnitController` and `ProductController`.
 - `delivery-orders/get-by-so-detail/{id}`, `/{id}/return`, `/{id}/attach`,
   `/{id}/verification/{id}`.
-- `orders/{id}/convert-so`.
-- `sales-orders/{id}/details/{id}` (update/destroy) and
-  `orders/{id}/details/{id}` (update/destroy).
+- `sales-orders/{id}/details/{id}` (update/destroy).
 - `stock-histories/export`, `stock-opnames/.../scan`.
 
 The token-scoping work in this task blocks loyalty-only tokens from all of

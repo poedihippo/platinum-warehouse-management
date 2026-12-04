@@ -283,14 +283,6 @@ class UserSeeder extends Seeder
             // 'invoice_print',
             'invoice_export_xml',
 
-            'order_access',
-            'order_read',
-            'order_create',
-            'order_edit',
-            'order_delete',
-            // 'order_print',
-            'order_export_xml',
-
             'payment_access',
             'payment_read',
             'payment_create',
@@ -352,14 +344,6 @@ class UserSeeder extends Seeder
             'warehouse_read',
             'product_unit_read',
             'voucher_read',
-
-            'order_access',
-            'order_read',
-            'order_create',
-            'order_edit',
-            'order_delete',
-            // 'order_print',
-            'order_export_xml',
 
             'payment_access',
             'payment_read',

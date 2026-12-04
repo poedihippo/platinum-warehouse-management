@@ -76,7 +76,7 @@ Models, Events, Listeners, Jobs, Imports, Exports and Pipes keep their namespace
 | Pattern | Location | Purpose |
 |---------|----------|---------|
 | **Service / Repository** | `app/Http/Services`, `app/Http/Repositories` | All business logic and data access, behind interfaces |
-| **Pipeline** | `app/Pipes/Order/`, `app/Pipes/Order/Spg/` | Sales order create/update (10 steps), SPG order flow; pipes get dependencies by constructor injection |
+| **Pipeline** | `app/Pipes/Order/` | Sales order create/update (10 steps); pipes get dependencies by constructor injection |
 | **Event-Driven** | `app/Events/`, `app/Listeners/` | Stock slot creation, RO stock in/out, opname details/items |
 | **Model hooks** | `booted()` in models | Auto-numbering, defaults, firing events, scan propagation |
 | **Tenancy** | `app/Traits/Tenanted.php` + per-model overrides | Warehouse-scoped data access (see §6 — not uniform!) |
@@ -262,7 +262,7 @@ Only QR stock is counted; non-QR `qty` is untouched.
 
 ### 5.9 SPG Orders, Invoices, Marketplace
 
-- **`/orders` (SPG quotations)** — `OrderController` → `OrderService` works on **`SalesOrder`** rows with `is_invoice = true` and `invoice_no = ''`, using its own pipeline ending in `Pipes\Order\Spg\SaveOrder`. `PUT orders/{order}/convert-so` runs `Spg\ConvertToSO` (assigns `getSoNumber()`, writes StockHistory decrements). The `orders`/`order_details` tables and `Order`/`OrderDetail` models + `OrderDetailController` are legacy and broken — don't build on them.
+- **SPG quotations (`/orders`) were removed** (Dec 2026, unused since 2024-09): no `OrderController`/`OrderService`/`Pipes\Order\Spg`, no `order_*` permissions in code. Old SPG rows stay as `SalesOrder` with `spg_id`; `UserType::Spg` and the SPG branch of `SalesOrder::scopeTenanted` remain. The legacy `orders`/`order_details` tables still exist in the schema but have no model or endpoint.
 - **`/invoices` (IIPE)** — `InvoiceController` on `SalesOrder::whereInvoice()` (`is_invoice = true`). Store pre-checks available stock but reserves nothing; scanning via `verification` → `verifyStockItem`. Numbers from `InvoiceNumberServiceInterface::getSoNumber()` (see §11.2); logic in `InvoiceService`. `GET invoices/{id}/print` is a **web** route.
 - **Marketplace** (`Marketplace` enum: blibli/shopee/tokopedia) — `POST sales-orders/merge` (`SalesOrderService::mergeMarketplaceOrders`) merges orders into one SO (`merged_into_sales_order_id`) and auto-creates its DO via `DeliveryOrderServiceInterface`.
 
@@ -297,7 +297,6 @@ Used by `ReceiveOrder`, `DeliveryOrder`, `StockProductUnit`, `StockOpname`, and 
 | `ReceiveOrderDetail` | Via `receiveOrder` |
 | `Stock`, `StockHistory` | Via `stockProductUnit` |
 
-SPG rules also live in `OrderController` (SPG can't convert to SO; can only delete own orders) and `OrderStoreRequest` (forces `spg_id`).
 
 ### 6.3 Rules
 
@@ -334,13 +333,13 @@ Custom middleware aliases: `loyalty.signed` (`ValidateLoyaltySignature`), `loyal
 
 ### 7.3 Warehouse Permissions
 
-Defined in `PermissionsHelper::adminPermissions()` as `parent_access => [children]` — **25 groups**:
+Defined in `PermissionsHelper::adminPermissions()` as `parent_access => [children]` — **24 groups**:
 
 ```
 user_access, user_discount_access, role_access, permission_access,
 product_access, product_category_access, product_brand_access, product_unit_access,
 supplier_access, warehouse_access, uom_access,
-receive_order_access, sales_order_access, invoice_access, order_access,
+receive_order_access, sales_order_access, invoice_access,
 delivery_order_access, stock_access, stock_opname_access, stock_history_access,
 adjustment_request_access, product_unit_blacklist_access, setting_access,
 payment_access, voucher_access, document_counter_access
@@ -363,11 +362,11 @@ $this->middleware('permission:receive_order_create', ['only' => 'store']);
 
 There are no policies, no `$this->authorize()`, no `can:` route middleware. `abort_if(!tokenCan(...))` calls that remain are no-ops (all warehouse tokens are `['*']`).
 
-Gaps (protected only by `ability:warehouse`): `SalesOrderController` (all middleware commented out), `SalesOrderItemController`, `StockOpnameItemController`, `TemporaryStockController`, `ExportController`, `StockHistoryController`, `OrderDetailController`; several controllers guard only writes, not `index`/`show`. See `SECURITY_FINDINGS.md`.
+Gaps (protected only by `ability:warehouse`): `SalesOrderController` (all middleware commented out), `SalesOrderItemController`, `StockOpnameItemController`, `TemporaryStockController`, `ExportController`, `StockHistoryController`; several controllers guard only writes, not `index`/`show`. See `SECURITY_FINDINGS.md`.
 
 ### 7.5 Related Permissions
 
-When a role is saved, `RoleController` → `PermissionService::getPermissionNames($ids)` adds `PermissionsHelper::getRelatedPermissions()` (e.g. `sales_order_access` → `product_unit_read`, `warehouse_read`, `user_access`, payment/invoice/order groups; `delivery_order_access` → `sales_order_read` + payment; `user_access` → `role_read`) then `syncPermissions()` and `cache()->flush()`.
+When a role is saved, `RoleController` → `PermissionService::getPermissionNames($ids)` adds `PermissionsHelper::getRelatedPermissions()` (e.g. `sales_order_access` → `product_unit_read`, `warehouse_read`, `user_access`, payment/invoice groups; `delivery_order_access` → `sales_order_read` + payment; `user_access` → `role_read`) then `syncPermissions()` and `cache()->flush()`.
 
 ### 7.6 Admin Override
 
@@ -447,7 +446,7 @@ class SalesOrder extends Model
   }
   ```
   `BaseController` provides `$this->per_page` (`(int) ?per_page`, 15 when ≤ 0, **no upper cap**) and `createdResponse()`, `updatedResponse()`, `deletedResponse()`, `errorResponse($msg, $data, $code = 500)`. The root `App\Http\Controllers\Controller` only carries the framework traits.
-- Controllers stay thin: validate (Form Request), call the service, wrap the result in a Resource / set the status code. No `QueryBuilder::for`, `DB::`, `Model::create/where` in controllers (exceptions: legacy `OrderDetailController`, `AuthController::register`, route-less `SocialiteController`).
+- Controllers stay thin: validate (Form Request), call the service, wrap the result in a Resource / set the status code. No `QueryBuilder::for`, `DB::`, `Model::create/where` in controllers (exceptions: `AuthController::register`, route-less `SocialiteController`).
 - Services return the model / paginator / collection unchanged (never `fresh()`, so `wasRecentlyCreated` still gives the implicit 201). Services may return PDF/XML/Excel responses. Business-rule errors are thrown as `ApiResponseException` (never `abort()` — debug traces would change the JSON). Inside a transaction, keep the original return-vs-throw semantics.
 - Index endpoints: `$this->service->findAllPaginate($this->per_page, fn ($q) => $q->tenanted(), allowedFilters: [...], allowedIncludes: [...], allowedSorts: [...])` → `XResource::collection(...)`. Any chain that differs (`->through()`, `withCount`, raw `response()->json($paginator)`, different `allowed*` order) gets a named repository method copying it verbatim. Date range via `AllowedFilter::scope('start_date')` (`FilterStartEndDate`).
 - Responses: API Resources (`app/Http/Resources/`, generic passthrough `DefaultResource`) or `response()->json(...)`. Business-rule errors: `response()->json(['message' => '...'], 400)` in Indonesian.
@@ -487,7 +486,6 @@ Notable services (`app/Http/Services/`):
 |---------|---------|
 | `SalesOrder\SalesOrderService` | `storeOrder`/`createOrder`/`updateOrder` pipelines, `index`/`show`, `verifyStockItem`, `releaseScannedStock`, `print`, `exportXml`, marketplace merge, product-unit pickers |
 | `Invoice\InvoiceService`, `Invoice\InvoiceNumberService` | IIPE invoices; `getSoNumber`/`getDefaultInvoiceNo` |
-| `Order\OrderService` | SPG quotations + convert-to-SO |
 | `DeliveryOrder\DeliveryOrderService` | DO CRUD, marketplace DO creation, `attachDetails`, verification, done/return |
 | `DocumentCounter\NumberingService` | `enabled()`, `next(CompanyEnum, DocumentType)`, `format()` |
 | `Stock\StockService`, `StockGroupingService`, `StockRepackService`, `StockTransfer\StockTransferService` | Stock actions |
@@ -526,11 +524,11 @@ Notable action owners:
 - `ReceiveOrderController` (`done`), `ReceiveOrderDetailController` (`verify`)
 - `StockController` — 15+ stock actions; `StockTransferController` — `transfer`
 - `StockOpnameController` (`done`, `setDone`), `StockOpnameDetailController` (`scan`)
-- `AdjustmentRequestController` (`approve`), `InvoiceController`, `OrderController` (`convertSalesOrder`), `PaymentController` (`restore`, `forceDelete`), `DocumentCounterController`
+- `AdjustmentRequestController` (`approve`), `InvoiceController`, `PaymentController` (`restore`, `forceDelete`), `DocumentCounterController`
 
 ### 10.3 Pipes
 
-`app/Pipes/Order/`: `FillOrderAttributes`, `FillOrderRecords`, `NormalizeLockedOrderItems`, `MakeOrderDetails`, `CalculateAutoDiscount`, `CalculateVoucher`, `CalculateAdditionalDiscount`, `CalculateAdditionalFees`, `CheckExpectedOrderPrice`, `SaveOrder`, `UpdateOrder`. `app/Pipes/Order/Spg/`: `SaveOrder`, `ConvertToSO`.
+`app/Pipes/Order/`: `FillOrderAttributes`, `FillOrderRecords`, `NormalizeLockedOrderItems`, `MakeOrderDetails`, `CalculateAutoDiscount`, `CalculateVoucher`, `CalculateAdditionalDiscount`, `CalculateAdditionalFees`, `CheckExpectedOrderPrice`, `SaveOrder`, `UpdateOrder`.
 
 ### 10.4 Events & Listeners (`Event::listen()` in `AppServiceProvider::boot()`)
 
@@ -590,7 +588,7 @@ Gated by `config('app.enable_document_counter')` (`ENABLE_DOCUMENT_COUNTER`, def
 
 **Multiply qty (Accurate units).** `product_units.multiply_qty` (default 1, min 1) is how many real stocks make 1 qty in Accurate. `MakeOrderDetails` snapshots two numbers per line (in-place marketplace edits refresh them on unlocked lines; merge keeps the sources' snapshots via `SalesOrder::$keep_item_multiply_qty`):
 - `sales_order_details.product_multiply_qty` — the product's multiply.
-- `sales_order_details.multiply_qty` — real stocks per 1 line qty: the product's multiply when the qty is in Accurate units, **1** when it is in BEJO stock units. Per row the request item `is_qty_in_stock_units` ("Qty as BEJO" checkbox on SO / marketplace / invoice forms) decides; without it the order default applies: `SalesOrder::isQtyInStockUnits()` (pameran `is_invoice` invoices/SPG orders, marketplace orders and merge results → BEJO; normal SO → Accurate). `SalesOrderDetail::isQtyInStockUnits()` = `multiply_qty < product_multiply_qty`; changing it on a scanned (locked) marketplace line is rejected like a qty change.
+- `sales_order_details.multiply_qty` — real stocks per 1 line qty: the product's multiply when the qty is in Accurate units, **1** when it is in BEJO stock units. Per row the request item `is_qty_in_stock_units` ("Qty as BEJO" checkbox on SO / marketplace / invoice forms) decides; without it the order default applies: `SalesOrder::isQtyInStockUnits()` (pameran `is_invoice` invoices, marketplace orders and merge results → BEJO; normal SO → Accurate). `SalesOrderDetail::isQtyInStockUnits()` = `multiply_qty < product_multiply_qty`; changing it on a scanned (locked) marketplace line is rejected like a qty change.
 
 Scanning limits, `fulfilled_qty` checks and stock-history values use `SalesOrderDetail::stockQty()` = `qty × multiply_qty`. The Accurate XML exports (SO / invoice / marketplace / merged SO and DO) write `SalesOrderDetail::accurateQty()` = `qty × multiply_qty ÷ product_multiply_qty`, max 4 decimals (normal SO → qty; marketplace qty 1 × multiply 20 → 0.05) and `UNITPRICE` = `SalesOrderDetail::accurateUnitPrice()` = `unit_price × product_multiply_qty ÷ multiply_qty` (a BEJO row's price is per stock, so Accurate gets the per-unit price and the same total). Invoice store pre-check needs `qty` stocks, or `qty × multiply` for a row sent with `is_qty_in_stock_units = false`. SO/DO `qty`, prices and PDFs stay as typed. Stock counts stay real QR counts in the API (`GET stocks` `qty`, pickers' `stocks_count`); the frontend divides them by `product_unit.multiply_qty` for display/limits, and the stock Excel export (`exports/stock.blade.php`) appends a `Multiply` column plus one `{warehouse} (Accurate)` column per warehouse (`round(count ÷ multiply_qty, 2)`).
 
@@ -635,7 +633,7 @@ S3 (`FILESYSTEM_DISK=s3`) for payment media (Spatie Media Library), brand logos,
 - **DON'T** invent a new stock-mutation path — reuse the existing one for the flow (RO listeners, adjustment approve, DO verification/done, transfer, opname).
 - **DON'T** store loyalty points balance — compute from `points_transactions`.
 - **DON'T** mix `loyalty_users` and `users`.
-- **DON'T** build on `Order`/`OrderDetail` models or the `orders` table.
+- **DON'T** build on the legacy `orders`/`order_details` tables.
 - **DON'T** run `migrate:fresh` / `db:wipe` against the dev database, or enable lines in `DatabaseSeeder` (intentionally empty — seed with `--class`).
 - **DON'T** commit secrets or API keys.
 - **DON'T** add comments unless explicitly asked.

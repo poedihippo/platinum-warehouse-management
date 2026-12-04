@@ -62,7 +62,6 @@ use App\Http\Services\Loyalty\Prize\PrizeService;
 use App\Http\Services\Loyalty\PrizeCategory\PrizeCategoryService;
 use App\Http\Services\Loyalty\Redemption\RedemptionReviewService;
 use App\Http\Services\Loyalty\Redemption\RedemptionService;
-use App\Http\Services\Order\OrderService;
 use App\Http\Services\Payment\PaymentService;
 use App\Http\Services\Permission\PermissionService;
 use App\Http\Services\Product\ProductService;
@@ -146,7 +145,6 @@ use App\Interfaces\Services\Loyalty\Prize\PrizeServiceInterface;
 use App\Interfaces\Services\Loyalty\PrizeCategory\PrizeCategoryServiceInterface;
 use App\Interfaces\Services\Loyalty\Redemption\RedemptionReviewServiceInterface;
 use App\Interfaces\Services\Loyalty\Redemption\RedemptionServiceInterface;
-use App\Interfaces\Services\Order\OrderServiceInterface;
 use App\Interfaces\Services\Payment\PaymentServiceInterface;
 use App\Interfaces\Services\Permission\PermissionServiceInterface;
 use App\Interfaces\Services\Product\ProductServiceInterface;
@@ -300,7 +298,6 @@ class AppServiceProvider extends ServiceProvider
 
         InvoiceNumberServiceInterface::class => InvoiceNumberService::class,
         InvoiceServiceInterface::class => InvoiceService::class,
-        OrderServiceInterface::class => OrderService::class,
     ];
 
     /**

@@ -27,8 +27,6 @@ use App\Http\Controllers\Api\Loyalty\PrizeCategoryController as LoyaltyPrizeCate
 use App\Http\Controllers\Api\Loyalty\PrizeController as LoyaltyPrizeController;
 use App\Http\Controllers\Api\Loyalty\ProfileController as LoyaltyProfileController;
 use App\Http\Controllers\Api\Loyalty\RedemptionController as LoyaltyRedemptionController;
-use App\Http\Controllers\Api\OrderController;
-use App\Http\Controllers\Api\OrderDetailController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PermissionController;
 use App\Http\Controllers\Api\ProductBrandController;
@@ -380,17 +378,6 @@ Route::middleware(['auth:sanctum', 'ability:warehouse'])->group(function () {
     Route::apiResource('vouchers', VoucherController::class);
 
     Route::get('exports/sample/{type}', [\App\Http\Controllers\Api\ExportController::class, 'sample']);
-
-    Route::group(['prefix' => 'orders/{order}/details'], function () {
-        Route::get('/', [OrderDetailController::class, 'index']);
-        Route::get('{orderDetail}', [OrderDetailController::class, 'show']);
-        Route::put('{orderDetail}', [OrderDetailController::class, 'update']);
-        Route::delete('{orderDetail}', [OrderDetailController::class, 'destroy']);
-    });
-
-    Route::put('orders/{order}/convert-so', [OrderController::class, 'convertSalesOrder']);
-    // Route::get('orders/{order}/print', [OrderController::class, 'print']); // type (print/print-invoice)
-    Route::apiResource('orders', OrderController::class);
 
     Route::get('temporary-stocks', [TemporaryStockController::class, 'index']);
     Route::post('temporary-stocks', [TemporaryStockController::class, 'store']);
