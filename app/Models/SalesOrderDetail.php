@@ -103,6 +103,25 @@ class SalesOrderDetail extends Model
         return floor($qty) == $qty ? (int) $qty : $qty;
     }
 
+    /**
+     * Qty typed in BEJO stock units ("Qty as BEJO"): each line qty is one stock.
+     */
+    public function isQtyInStockUnits(): bool
+    {
+        return (int) $this->multiply_qty < (int) $this->product_multiply_qty;
+    }
+
+    /**
+     * The unit price per Accurate unit: a BEJO line's price is per stock, so it is
+     * scaled up by the product multiply (Accurate lines keep their unit_price).
+     */
+    public function accurateUnitPrice(): int|float
+    {
+        $price = round($this->unit_price * max(1, (int) $this->product_multiply_qty) / max(1, (int) $this->multiply_qty), 2);
+
+        return floor($price) == $price ? (int) $price : $price;
+    }
+
     public function scopeWhereNotFullyFulfilled(Builder $query): Builder
     {
         return $query->whereRaw('sales_order_details.fulfilled_qty < sales_order_details.qty * sales_order_details.multiply_qty');

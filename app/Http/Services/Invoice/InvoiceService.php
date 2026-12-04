@@ -47,13 +47,18 @@ class InvoiceService implements InvoiceServiceInterface
                 continue;
             }
 
+            $requiredQty = $item['qty'];
+            if (isset($item['is_qty_in_stock_units']) && ! filter_var($item['is_qty_in_stock_units'], FILTER_VALIDATE_BOOLEAN)) {
+                $requiredQty *= max(1, (int) DB::table('product_units')->where('id', $item['product_unit_id'])->value('multiply_qty'));
+            }
+
             $stocks = Stock::whereAvailableStock()
                 ->whereNull('description')
                 ->whereHas('stockProductUnit', fn ($q) => $q->where('product_unit_id', $item['product_unit_id'])->where('warehouse_id', $item['warehouse_id']))
-                ->limit($item['qty'])
+                ->limit($requiredQty)
                 ->get(['id']);
 
-            if ($stocks->count() < $item['qty']) {
+            if ($stocks->count() < $requiredQty) {
                 throw new ApiResponseException(sprintf('Stok %s tidak tersedia', DB::table('product_units')->where('id', $item['product_unit_id'])->first()?->name ?? ''), Response::HTTP_UNPROCESSABLE_ENTITY);
             }
         }

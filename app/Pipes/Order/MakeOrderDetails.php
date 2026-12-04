@@ -34,7 +34,10 @@ class MakeOrderDetails
                 $orderDetail->multiply_qty = (int) $item['multiply_qty'];
                 $orderDetail->product_multiply_qty = (int) ($item['product_multiply_qty'] ?? $productMultiplyQty);
             } else {
-                $orderDetail->multiply_qty = $isQtyInStockUnits ? 1 : $productMultiplyQty;
+                $inStockUnits = isset($item['is_qty_in_stock_units'])
+                    ? filter_var($item['is_qty_in_stock_units'], FILTER_VALIDATE_BOOLEAN)
+                    : $isQtyInStockUnits;
+                $orderDetail->multiply_qty = $inStockUnits ? 1 : $productMultiplyQty;
                 $orderDetail->product_multiply_qty = $productMultiplyQty;
             }
             $orderDetail->unit_price = empty($item['unit_price']) ? ($productUnit->price ?? 0) : (int) $item['unit_price'];

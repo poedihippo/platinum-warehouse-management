@@ -37,7 +37,7 @@
                     <ITEMRESERVED10 />
                     <ITEMOVDESC>{{ $hasRelation ? rtrim($productUnit->name, '*') . '*' : $productUnit->name }}
                     </ITEMOVDESC>
-                    <UNITPRICE>{{ $detail->unit_price }}</UNITPRICE>
+                    <UNITPRICE>{{ $detail->accurateUnitPrice() }}</UNITPRICE>
                     <DISCPC />
                     @if ($detail->tax > 0)
                         <TAXCODES>T</TAXCODES>

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Exports\StockExport;
+use App\Interfaces\Services\DeliveryOrder\DeliveryOrderServiceInterface;
 use App\Models\DeliveryOrder;
 use App\Models\ProductUnit;
 use App\Models\ProductUnitRelation;
@@ -215,6 +216,7 @@ class MultiplyQtyTest extends TestCase
         $xml = $this->get("/api/sales-orders/{$so->id}/export-xml")->assertOk()->getContent();
         $this->assertStringContainsString('<QUANTITY>0.05</QUANTITY>', $xml);
         $this->assertStringContainsString('<QTYSHIPPED>0.05</QTYSHIPPED>', $xml);
+        $this->assertStringContainsString('<UNITPRICE>200000</UNITPRICE>', $xml);
     }
 
     public function test_invoice_qty_is_in_stock_units(): void
@@ -336,5 +338,101 @@ class MultiplyQtyTest extends TestCase
             $this->assertStringContainsString('<QUANTITY>2</QUANTITY>', $xml, $url);
             $this->assertStringNotContainsString('<QUANTITY>200</QUANTITY>', $xml, $url);
         }
+    }
+
+    private function withQtyFlag(array $payload, bool $inStockUnits): array
+    {
+        $payload['items'][0]['is_qty_in_stock_units'] = $inStockUnits;
+
+        return $payload;
+    }
+
+    public function test_sales_order_row_can_take_qty_as_bejo(): void
+    {
+        $this->actingAsAdmin();
+        $warehouse = $this->makeWarehouse();
+        $unit = $this->makeProductUnit(true, ['multiply_qty' => 10]);
+        $spu = $this->spu($unit, $warehouse);
+        $reseller = $this->makeUser(['type' => 'reseller', 'company' => 'pas']);
+
+        $id = $this->postJson('/api/sales-orders', $this->withQtyFlag($this->salesOrderPayload($warehouse, $unit, $reseller, 1), true))
+            ->assertStatus(201)->json('data.id');
+        $so = SalesOrder::findOrFail($id)->load('details');
+        $detail = $so->details->sole();
+        $this->assertSame([1, 1, 10], [$detail->qty, $detail->multiply_qty, $detail->product_multiply_qty]);
+        $this->assertTrue($detail->isQtyInStockUnits());
+
+        $do = $this->makeDeliveryOrder($so);
+        $url = "/api/delivery-orders/{$do->id}/verification/{$do->details->first()->id}";
+        [$first, $second] = $this->makeStocks($spu, 2)->all();
+        $this->postJson($url, ['stock_id' => $first->id])->assertStatus(201);
+        $this->postJson($url, ['stock_id' => $second->id])->assertStatus(400)->assertExactJson(['message' => 'Qty sudah terpenuhi']);
+
+        foreach (["/api/sales-orders/{$id}/export-xml", "/api/delivery-orders/{$do->id}/export-xml"] as $url) {
+            $xml = $this->get($url)->assertOk()->getContent();
+            $this->assertStringContainsString('<QUANTITY>0.1</QUANTITY>', $xml, $url);
+            $this->assertStringContainsString('<UNITPRICE>100000</UNITPRICE>', $xml, $url);
+        }
+
+        $unflagged = SalesOrder::findOrFail($this->postJson('/api/sales-orders', $this->withQtyFlag($this->salesOrderPayload($warehouse, $unit, $reseller, 1), false))
+            ->assertStatus(201)->json('data.id'))->details()->sole();
+        $this->assertSame([10, 10], [$unflagged->multiply_qty, $unflagged->product_multiply_qty]);
+        $this->assertStringContainsString('<UNITPRICE>10000</UNITPRICE>', $this->get("/api/sales-orders/{$unflagged->sales_order_id}/export-xml")->getContent());
+    }
+
+    public function test_marketplace_row_can_take_qty_in_accurate_units(): void
+    {
+        $this->actingAsAdmin();
+        $warehouse = $this->makeWarehouse();
+        $unit = $this->makeProductUnit(true, ['multiply_qty' => 3]);
+        $spu = $this->spu($unit, $warehouse);
+        $payload = [...$this->withQtyFlag($this->salesOrderPayload($warehouse, $unit, $this->makeUser(['type' => 'reseller', 'company' => 'pas']), 1), false), 'marketplace' => 'shopee'];
+
+        $so = SalesOrder::findOrFail($this->postJson('/api/sales-orders', $payload)->assertStatus(201)->json('data.id'));
+        $detail = $so->details()->sole();
+        $this->assertSame([3, 3], [$detail->multiply_qty, $detail->product_multiply_qty]);
+
+        $url = "/api/sales-orders/{$so->id}/verification/{$detail->id}";
+        $stocks = $this->makeStocks($spu, 4)->all();
+        foreach (array_slice($stocks, 0, 3) as $stock) {
+            $this->postJson($url, ['stock_id' => $stock->id])->assertStatus(201);
+        }
+        $this->postJson($url, ['stock_id' => $stocks[3]->id])->assertStatus(400)->assertJsonPath('message', 'Qty sudah terpenuhi');
+
+        $this->putJson("/api/sales-orders/{$so->id}", [...$payload, 'invoice_no' => $so->invoice_no, 'items' => [[...$payload['items'][0], 'is_qty_in_stock_units' => true]]])
+            ->assertStatus(400)->assertJsonPath('message', DeliveryOrderServiceInterface::VERIFIED_STOCK_MESSAGE);
+        $this->assertSame(3, $detail->fresh()->multiply_qty);
+    }
+
+    public function test_invoice_row_in_accurate_units_needs_qty_times_multiply_stocks(): void
+    {
+        $this->actingAsAdmin();
+        $warehouse = $this->makeWarehouse();
+        $unit = $this->makeProductUnit(true, ['multiply_qty' => 3]);
+        $this->makeStocks($this->spu($unit, $warehouse), 2);
+        $payload = [
+            'type' => 'default', 'warehouse_id' => $warehouse->id, 'customer_name' => 'Walk In', 'customer_phone' => '0811',
+            'transaction_date' => '2026-11-01 10:00:00', 'shipment_estimation_datetime' => '2026-11-01 10:00:00',
+            'items' => [['product_unit_id' => $unit->id, 'qty' => 1, 'unit_price' => 10000, 'discount' => 0, 'tax' => 0, 'total_price' => 10000]],
+        ];
+
+        $this->postJson('/api/invoices', $this->withQtyFlag($payload, false))
+            ->assertStatus(422)->assertJsonPath('message', 'Stok '.$unit->name.' tidak tersedia');
+
+        $id = $this->postJson('/api/invoices', $this->withQtyFlag($payload, true))->assertStatus(201)->json('data.id');
+        $this->assertSame(1, SalesOrderDetail::where('sales_order_id', $id)->sole()->multiply_qty);
+    }
+
+    public function test_accurate_unit_price_scales_bejo_rows_only(): void
+    {
+        $line = fn (int $multiplyQty, int $productMultiplyQty) => new SalesOrderDetail([
+            'qty' => 1, 'unit_price' => 225000, 'multiply_qty' => $multiplyQty, 'product_multiply_qty' => $productMultiplyQty,
+        ]);
+
+        $this->assertSame(4500000, $line(1, 20)->accurateUnitPrice());
+        $this->assertSame(225000, $line(20, 20)->accurateUnitPrice());
+        $this->assertSame(225000, $line(1, 1)->accurateUnitPrice());
+        $this->assertFalse($line(20, 20)->isQtyInStockUnits());
+        $this->assertTrue($line(1, 20)->isQtyInStockUnits());
     }
 }

@@ -646,7 +646,10 @@ class DeliveryOrderService extends BaseService implements DeliveryOrderServiceIn
         return (int) ($item['qty'] ?? 0) !== (int) $detail->qty
             || (int) ($item['unit_price'] ?? 0) !== (int) $detail->unit_price
             || (int) ($item['discount'] ?? 0) !== (int) $detail->discount
-            || $itemTax !== (int) $detail->tax;
+            || $itemTax !== (int) $detail->tax
+            || (isset($item['is_qty_in_stock_units'])
+                && (int) $detail->product_multiply_qty > 1
+                && filter_var($item['is_qty_in_stock_units'], FILTER_VALIDATE_BOOLEAN) !== $detail->isQtyInStockUnits());
     }
 
     /**

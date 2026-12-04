@@ -26,7 +26,7 @@
                     $SONumber = $detail->salesOrderDetail?->salesOrder?->invoice_no;
                     $SODetailQty = $detail->salesOrderDetail?->accurateQty() ?? 0;
 
-                    $unitPrice = $detail->salesOrderDetail?->unit_price ?? $productUnit?->price ?? 0;
+                    $unitPrice = $detail->salesOrderDetail?->accurateUnitPrice() ?? $productUnit?->price ?? 0;
                 @endphp
                 <ITEMLINE operation="Add">
                     <KeyID>{{ $keyId++ }}</KeyID>
