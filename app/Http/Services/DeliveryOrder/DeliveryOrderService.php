@@ -600,7 +600,7 @@ class DeliveryOrderService extends BaseService implements DeliveryOrderServiceIn
             $detail = $lockedDetails->get($this->itemKey($item));
 
             if ($detail) {
-                $item['qty'] = (int) $detail->qty;
+                $item['qty'] = $detail->qty;
                 $item['unit_price'] = (int) $detail->unit_price;
                 $item['discount'] = (int) $detail->discount;
                 $item['tax'] = (int) $detail->tax === 11 ? 1 : 0;
@@ -643,7 +643,7 @@ class DeliveryOrderService extends BaseService implements DeliveryOrderServiceIn
     {
         $itemTax = ! empty($item['tax']) ? 11 : 0;
 
-        return (int) ($item['qty'] ?? 0) !== (int) $detail->qty
+        return SalesOrderDetail::normalizeQty($item['qty'] ?? 0) != $detail->qty
             || (int) ($item['unit_price'] ?? 0) !== (int) $detail->unit_price
             || (int) ($item['discount'] ?? 0) !== (int) $detail->discount
             || $itemTax !== (int) $detail->tax
@@ -679,12 +679,22 @@ class DeliveryOrderService extends BaseService implements DeliveryOrderServiceIn
                 ->where('delivery_order_id', '!=', $deliveryOrder->id)
                 ->sum('qty');
 
-            $remaining = $salesOrderDetail->qty - $alreadyScheduled;
+            $remaining = SalesOrderDetail::normalizeQty($salesOrderDetail->qty - $alreadyScheduled);
+            $qty = SalesOrderDetail::normalizeQty($item['qty']);
 
-            if ($item['qty'] > $remaining) {
+            if ($qty > $remaining) {
                 $errors[] = [
                     'sales_order_detail_id' => $salesOrderDetail->id,
                     'message' => "Qty melebihi sisa yang tersedia. Sisa: {$remaining}, diminta: {$item['qty']}",
+                ];
+
+                continue;
+            }
+
+            if (! $salesOrderDetail->isWholeStockQty($qty)) {
+                $errors[] = [
+                    'sales_order_detail_id' => $salesOrderDetail->id,
+                    'message' => $salesOrderDetail->wholeStockQtyMessage($qty),
                 ];
 
                 continue;
@@ -695,11 +705,11 @@ class DeliveryOrderService extends BaseService implements DeliveryOrderServiceIn
                 ->first();
 
             if ($existing) {
-                $existing->update(['qty' => $item['qty']]);
+                $existing->update(['qty' => $qty]);
             } else {
                 $deliveryOrder->details()->create([
                     'sales_order_detail_id' => $salesOrderDetail->id,
-                    'qty' => $item['qty'],
+                    'qty' => $qty,
                 ]);
 
                 $count++;

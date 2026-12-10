@@ -46,7 +46,7 @@ class AttachRequest extends FormRequest
                         ->when($doId, fn ($q) => $q->where('delivery_order_id', '!=', $doId))
                         ->sum('qty');
 
-                    $remaining = $salesOrderDetail->qty - $alreadyScheduled;
+                    $remaining = SalesOrderDetail::normalizeQty($salesOrderDetail->qty - $alreadyScheduled);
 
                     if ($remaining <= 0) {
                         $fail('Sales order detail ini sudah penuh terjadwal di delivery order lain.');
@@ -55,8 +55,9 @@ class AttachRequest extends FormRequest
             ],
             'details.*.qty' => [
                 'required',
-                'integer',
-                'min:1',
+                'numeric',
+                'min:0.1',
+                'decimal:0,1',
                 function ($attribute, $value, Closure $fail) {
                     // Ambil index dari attribute, contoh: details.0.qty
                     $index = explode('.', $attribute)[1];
@@ -76,10 +77,16 @@ class AttachRequest extends FormRequest
                         ->when($doId, fn ($q) => $q->where('delivery_order_id', '!=', $doId))
                         ->sum('qty');
 
-                    $remaining = $salesOrderDetail->qty - $alreadyScheduled;
+                    $remaining = SalesOrderDetail::normalizeQty($salesOrderDetail->qty - $alreadyScheduled);
 
-                    if ($value > $remaining) {
+                    if (round((float) $value, 1) > $remaining) {
                         $fail("Qty melebihi sisa yang tersedia. Sisa: {$remaining}, diminta: {$value}.");
+
+                        return;
+                    }
+
+                    if (! $salesOrderDetail->isWholeStockQty((float) $value)) {
+                        $fail($salesOrderDetail->wholeStockQtyMessage((float) $value));
                     }
                 },
             ],

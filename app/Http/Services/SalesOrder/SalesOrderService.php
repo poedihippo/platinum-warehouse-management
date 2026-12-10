@@ -687,7 +687,7 @@ class SalesOrderService extends BaseService implements SalesOrderServiceInterfac
 
                 return [
                     'product_unit_id' => (int) $first->product_unit_id,
-                    'qty' => (int) $group->sum('qty'),
+                    'qty' => SalesOrderDetail::normalizeQty($group->sum('qty')),
                     'multiply_qty' => (int) $first->multiply_qty,
                     'product_multiply_qty' => (int) $first->product_multiply_qty,
                     'unit_price' => (int) $first->unit_price,

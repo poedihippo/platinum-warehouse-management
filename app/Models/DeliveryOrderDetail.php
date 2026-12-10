@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Traits\Models\HasDecimalQty;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DeliveryOrderDetail extends Model
 {
+    use HasDecimalQty;
+
     protected $fillable = [
         'delivery_order_id',
         'sales_order_detail_id',

@@ -87,7 +87,7 @@ class StoreRequest extends FormRequest
                 },
             ],
             'items.*.product_unit_id' => 'required|integer|exists:product_units,id',
-            'items.*.qty' => 'required|integer',
+            'items.*.qty' => 'required|numeric|min:0.1|decimal:0,1',
             'items.*.is_qty_in_stock_units' => 'nullable|boolean',
             'items.*.unit_price' => 'required|numeric|min:0',
             'items.*.discount' => 'required|numeric|min:0',

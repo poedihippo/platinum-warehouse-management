@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\Models\HasDecimalQty;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class SalesOrderDetail extends Model
 {
+    use HasDecimalQty;
+
     protected $fillable = [
         'sales_order_id',
         'product_unit_id',
@@ -25,7 +28,6 @@ class SalesOrderDetail extends Model
     ];
 
     protected $casts = [
-        'qty' => 'integer',
         'multiply_qty' => 'integer',
         'product_multiply_qty' => 'integer',
         'fulfilled_qty' => 'integer',
@@ -87,9 +89,35 @@ class SalesOrderDetail extends Model
      * multiply_qty real stocks (the product multiply on a normal SO, 1 on pameran /
      * marketplace / merged lines whose qty is already in stock units).
      */
-    public function stockQty(?int $qty = null): int
+    public function stockQty(int|float|null $qty = null): int
     {
-        return ($qty ?? $this->qty) * max(1, (int) $this->multiply_qty);
+        return (int) round(($qty ?? $this->qty) * max(1, (int) $this->multiply_qty));
+    }
+
+    /**
+     * Whether $qty of this line is a whole number of stocks (qty 1.1 × multiply 4 is not).
+     */
+    public function isWholeStockQty(int|float $qty): bool
+    {
+        $stocks = $qty * max(1, (int) $this->multiply_qty);
+
+        return abs($stocks - round($stocks)) < 0.000001;
+    }
+
+    /**
+     * Indonesian message for a qty that does not make a whole number of stocks.
+     */
+    public function wholeStockQtyMessage(int|float $qty, ?string $name = null): string
+    {
+        $multiply = max(1, (int) $this->multiply_qty);
+
+        return sprintf(
+            'Qty %s%s × %d = %s stok, harus bilangan bulat.',
+            self::normalizeQty($qty),
+            $name ? ' '.$name : '',
+            $multiply,
+            round($qty * $multiply, 4)
+        );
     }
 
     /**
@@ -127,14 +155,14 @@ class SalesOrderDetail extends Model
         return $query->whereRaw('sales_order_details.fulfilled_qty < sales_order_details.qty * sales_order_details.multiply_qty');
     }
 
-    public function getScheduledQtyAttribute(): int
+    public function getScheduledQtyAttribute(): int|float
     {
-        return $this->deliveryOrderDetails()->sum('qty');
+        return self::normalizeQty($this->deliveryOrderDetails()->sum('qty'));
     }
 
-    public function getRemainingQtyAttribute(): int
+    public function getRemainingQtyAttribute(): int|float
     {
-        return $this->qty - $this->deliveryOrderDetails()->sum('qty');
+        return self::normalizeQty($this->qty - $this->deliveryOrderDetails()->sum('qty'));
     }
 
     public function histories(): MorphMany
