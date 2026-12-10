@@ -47,8 +47,12 @@ class StockRepository extends BaseRepository implements StockRepositoryInterface
             $query = Stock::tenanted();
         }
 
+        $showDeleted = isset($filter) && ! empty($filter['show_deleted']) && $filter['show_deleted'] == 1;
+
         if (isset($filter) && ! empty($filter['is_show_group']) && $filter['is_show_group'] == 1) {
-            $query->withCount('childs');
+            $query->withCount($showDeleted ? ['childs' => fn ($q) => $q->withTrashed()] : 'childs');
+        } elseif ($showDeleted) {
+            $query->whereDoesntHave('childs', fn ($q) => $q->withTrashed());
         } else {
             $query->isShowGroup(0);
         }
@@ -61,12 +65,21 @@ class StockRepository extends BaseRepository implements StockRepositoryInterface
                 AllowedFilter::exact('stock_product_unit_id'),
                 AllowedFilter::exact('receive_order_id'),
                 AllowedFilter::exact('receive_order_detail_id'),
-                AllowedFilter::scope('is_show_group'),
+                $showDeleted
+                    ? AllowedFilter::callback('is_show_group', fn (Builder $query, $value) => $value == 0
+                        ? $query->whereDoesntHave('childs', fn ($q) => $q->withTrashed())
+                        : $query->whereHas('childs', fn ($q) => $q->withTrashed()))
+                    : AllowedFilter::scope('is_show_group'),
                 AllowedFilter::scope('start_date'),
                 AllowedFilter::scope('end_date'),
                 AllowedFilter::callback('show_all', function (Builder $query, $value) {
                     if (! $value == 0) {
                         $query->whereAvailableStock();
+                    }
+                }),
+                AllowedFilter::callback('show_deleted', function (Builder $query, $value) {
+                    if ($value == 1) {
+                        $query->withTrashed();
                     }
                 }),
                 'in_printing_queue',

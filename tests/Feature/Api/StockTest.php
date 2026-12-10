@@ -67,6 +67,39 @@ class StockTest extends TestCase
         $this->assertSame(2, (int) $bulk->value);
     }
 
+    public function test_details_show_deleted_includes_soft_deleted_stocks_and_groups(): void
+    {
+        [, , , $spu] = $this->setUpStock();
+        [$live, $deleted] = $this->makeStocks($spu, 2)->all();
+        $liveGroup = $this->makeGroupedStock($spu, 2);
+        $deletedGroup = $this->makeGroupedStock($spu, 3);
+        $deleted->delete();
+        Stock::where('id', $deletedGroup->id)->orWhere('parent_id', $deletedGroup->id)->delete();
+
+        $base = "/api/stocks/details?filter[stock_product_unit_id]={$spu->id}";
+
+        $this->getJson($base)->assertOk()->assertJsonCount(3, 'data');
+        $this->getJson($base.'&filter[show_deleted]=0')->assertOk()->assertJsonCount(3, 'data');
+
+        $all = $this->getJson($base.'&filter[show_deleted]=1')->assertOk()->assertJsonCount(7, 'data');
+        $row = collect($all->json('data'))->firstWhere('id', $deleted->id);
+        $this->assertNotNull($row['deleted_at']);
+        $this->assertNull(collect($all->json('data'))->firstWhere('id', $live->id)['deleted_at']);
+        $this->assertNull(collect($all->json('data'))->firstWhere('id', $deletedGroup->id));
+
+        $this->getJson($base.'&filter[is_show_group]=1')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $liveGroup->id);
+
+        $groups = collect($this->getJson($base.'&filter[is_show_group]=1&filter[show_deleted]=1')
+            ->assertOk()->assertJsonCount(2, 'data')->json('data'))->keyBy('id');
+        $this->assertSame(3, $groups[$deletedGroup->id]['childs_count']);
+        $this->assertNotNull($groups[$deletedGroup->id]['deleted_at']);
+        $this->assertSame(2, $groups[$liveGroup->id]['childs_count']);
+
+        $this->getJson("/api/stocks/details?filter[parent_id]={$deletedGroup->id}&filter[show_deleted]=1")
+            ->assertOk()->assertJsonCount(3, 'data');
+    }
+
     public function test_bulk_delete_needs_permission_and_respects_tenancy(): void
     {
         $own = $this->makeWarehouse();
