@@ -7,6 +7,7 @@ use App\Interfaces\Repositories\Stock\StockRepositoryInterface;
 use App\Models\Stock;
 use App\Models\StockProductUnit;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -25,7 +26,17 @@ class StockRepository extends BaseRepository implements StockRepositoryInterface
 
     public function deleteAvailable(mixed $stockProductUnitId, mixed $limit): mixed
     {
-        return Stock::whereAvailableStock()->where('stock_product_unit_id', $stockProductUnitId)->limit($limit)->delete();
+        if ((int) $limit <= 0) {
+            return 0;
+        }
+
+        return Stock::whereAvailableStock()
+            ->where('stock_product_unit_id', $stockProductUnitId)
+            ->whereNull('parent_id')
+            ->whereNull('description')
+            ->oldest()
+            ->limit((int) $limit)
+            ->delete();
     }
 
     public function paginateDetails(mixed $filter, int $perPage): LengthAwarePaginator
@@ -53,7 +64,7 @@ class StockRepository extends BaseRepository implements StockRepositoryInterface
                 AllowedFilter::scope('is_show_group'),
                 AllowedFilter::scope('start_date'),
                 AllowedFilter::scope('end_date'),
-                AllowedFilter::callback('show_all', function (\Illuminate\Database\Eloquent\Builder $query, $value) {
+                AllowedFilter::callback('show_all', function (Builder $query, $value) {
                     if (! $value == 0) {
                         $query->whereAvailableStock();
                     }

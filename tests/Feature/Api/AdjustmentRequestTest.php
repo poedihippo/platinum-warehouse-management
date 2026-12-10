@@ -111,6 +111,19 @@ class AdjustmentRequestTest extends TestCase
         $this->assertSame(2, Stock::onlyTrashed()->where('stock_product_unit_id', $spu->id)->count());
     }
 
+    public function test_approve_decrement_qr_never_touches_grouped_stocks(): void
+    {
+        [, $spu] = $this->context(true);
+        $group = $this->makeGroupedStock($spu, 3);
+        $loose = $this->makeStocks($spu, 2);
+
+        $dec = $this->adjustment($spu, ['value' => 5, 'is_increment' => false]);
+        $this->putJson("/api/adjustment-requests/{$dec->id}/approve", ['is_approved' => true])->assertOk();
+
+        $this->assertSame(4, Stock::where('id', $group->id)->orWhere('parent_id', $group->id)->count());
+        $this->assertSame(2, Stock::onlyTrashed()->whereIn('id', $loose->pluck('id'))->count());
+    }
+
     public function test_reject_writes_no_history(): void
     {
         [, $spu] = $this->context(true);

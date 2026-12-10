@@ -59,6 +59,33 @@ class StockTest extends TestCase
 
         $this->deleteJson('/api/stocks/bulk', ['ids' => [$group->id]])->assertOk();
         $this->assertSame(0, Stock::where('stock_product_unit_id', $spu->id)->count());
+        $this->assertSoftDeleted('stocks', ['id' => $group->id]);
+        $this->assertTrue(Stock::onlyTrashed()->where('parent_id', $group->id)->exists());
+
+        $this->assertHistory($spu, ['value' => 1, 'is_increment' => 0, 'description' => 'Delete stock - '.$single->id]);
+        $bulk = $this->histories($spu)->first(fn ($h) => str_starts_with($h->description, 'Bulk delete stock - '));
+        $this->assertSame(2, (int) $bulk->value);
+    }
+
+    public function test_bulk_delete_needs_permission_and_respects_tenancy(): void
+    {
+        $own = $this->makeWarehouse();
+        $other = $this->makeWarehouse();
+        $unit = $this->makeProductUnit(true);
+        $ownStock = $this->makeStocks($this->spu($unit, $own), 1)->first();
+        $otherStock = $this->makeStocks($this->spu($unit, $other), 1)->first();
+
+        $this->actingAsStaff([], [$own]);
+        $this->deleteJson('/api/stocks/bulk', ['ids' => [$ownStock->id]])->assertForbidden();
+        $this->assertNotSoftDeleted('stocks', ['id' => $ownStock->id]);
+
+        $this->actingAsStaff(['stock_delete'], [$own]);
+        $this->deleteJson('/api/stocks/bulk', ['ids' => [$ownStock->id, $otherStock->id]])->assertOk();
+        $this->assertSoftDeleted('stocks', ['id' => $ownStock->id]);
+        $this->assertNotSoftDeleted('stocks', ['id' => $otherStock->id]);
+
+        $this->deleteJson("/api/stocks/{$otherStock->id}")->assertNotFound();
+        $this->assertNotSoftDeleted('stocks', ['id' => $otherStock->id]);
     }
 
     public function test_grouping_by_scan_and_by_qty(): void

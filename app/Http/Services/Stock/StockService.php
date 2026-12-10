@@ -7,6 +7,7 @@ use App\Exports\StockExport;
 use App\Http\Services\BaseService;
 use App\Imports\StockImport;
 use App\Interfaces\Repositories\Stock\StockRepositoryInterface;
+use App\Interfaces\Repositories\StockHistory\StockHistoryRepositoryInterface;
 use App\Interfaces\Repositories\StockProductUnit\StockProductUnitRepositoryInterface;
 use App\Interfaces\Services\Stock\StockServiceInterface;
 use App\Models\SalesOrderItem;
@@ -23,6 +24,7 @@ class StockService extends BaseService implements StockServiceInterface
     public function __construct(
         protected StockRepositoryInterface $repository,
         protected StockProductUnitRepositoryInterface $stockProductUnitRepository,
+        protected StockHistoryRepositoryInterface $stockHistoryRepository,
     ) {
         parent::__construct($repository);
     }
@@ -49,6 +51,8 @@ class StockService extends BaseService implements StockServiceInterface
 
     public function deleteSingle(Stock $stock): void
     {
+        $stock = $this->repository->findTenanted($stock->id);
+
         if ($stock->childs()->count() > 0) {
             throw new ApiResponseException('Tidak dapat menghapus stock parent', 400);
         }
@@ -56,16 +60,51 @@ class StockService extends BaseService implements StockServiceInterface
             throw new ApiResponseException('Tidak dapat menghapus stock. Stock sudah masuk di Sales Order', 400);
         }
 
-        $stock->delete();
+        DB::transaction(function () use ($stock) {
+            $stock->delete();
+            $this->recordDeletion(collect([$stock]), 'Delete stock');
+        });
     }
 
     public function bulkDelete(mixed $ids): void
     {
-        if (SalesOrderItem::whereIn('stock_id', $ids)->whereNotReturned()->limit(1)->exists()) {
+        $ids = Stock::tenanted()->whereIn('id', (array) $ids)->pluck('id');
+        if ($ids->isEmpty()) {
+            return;
+        }
+
+        $stocks = Stock::whereIn('id', $ids)->orWhereIn('parent_id', $ids)->get(['id', 'stock_product_unit_id', 'description']);
+
+        if (SalesOrderItem::whereIn('stock_id', $stocks->pluck('id'))->whereNotReturned()->limit(1)->exists()) {
             throw new ApiResponseException('Tidak dapat menghapus stock. Terdapat stock sudah masuk di Delivery Order', 400);
         }
 
-        $this->repository->deleteWithChildren($ids);
+        DB::transaction(function () use ($ids, $stocks) {
+            $this->repository->deleteWithChildren($ids);
+            $this->recordDeletion($stocks, 'Bulk delete stock');
+        });
+    }
+
+    private function recordDeletion(Collection $stocks, string $description): void
+    {
+        $stocks->whereNull('description')
+            ->groupBy('stock_product_unit_id')
+            ->each(function (Collection $group, $stockProductUnitId) use ($description) {
+                $stockProductUnit = $this->stockProductUnitRepository->findById($stockProductUnitId);
+                if (! $stockProductUnit) {
+                    return;
+                }
+
+                $this->stockHistoryRepository->record($stockProductUnit, [
+                    'user_id' => auth('sanctum')->id(),
+                    'stock_product_unit_id' => $stockProductUnitId,
+                    'value' => $group->count(),
+                    'is_increment' => 0,
+                    'description' => $description.' - '.$group->pluck('id')->implode(', '),
+                    'ip' => request()->ip(),
+                    'agent' => request()->header('user-agent'),
+                ]);
+            });
     }
 
     public function printAll(mixed $filter, mixed $printWithParent): Collection

@@ -36,7 +36,7 @@ class StockController extends BaseController
         // taxonomy; flagged in the report rather than inventing one.
         $this->middleware('permission:stock_create', ['only' => ['store', 'import']]);
         $this->middleware('permission:stock_edit', ['only' => 'update']);
-        $this->middleware('permission:stock_delete', ['only' => 'destroy']);
+        $this->middleware('permission:stock_delete', ['only' => ['destroy', 'bulkDestroy']]);
         $this->middleware('permission:stock_grouping', ['only' => ['grouping', 'ungrouping']]);
         $this->middleware('permission:stock_print', ['only' => 'printAll']);
         // 'stock_export' already existed in PermissionsHelper::adminPermissions()
