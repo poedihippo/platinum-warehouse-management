@@ -5,14 +5,14 @@ namespace App\Traits\Models;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 
 /**
- * Order qty is stored as decimal(10,1) (Accurate allows 0.1 steps). A whole qty is
+ * Order qty is stored as decimal(14,4) (Accurate allows fractions such as 0.25, max 4 decimals). A whole qty is
  * read back as an int so responses keep showing 2 instead of 2.0.
  */
 trait HasDecimalQty
 {
     public static function normalizeQty(mixed $value): int|float
     {
-        $qty = round((float) $value, 1);
+        $qty = round((float) $value, 4);
 
         return floor($qty) == $qty ? (int) $qty : $qty;
     }

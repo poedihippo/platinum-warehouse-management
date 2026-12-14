@@ -15,8 +15,8 @@ class DetailUpdateRequest extends FormRequest
             'qty' => [
                 'required',
                 'numeric',
-                'min:0.1',
-                'decimal:0,1',
+                'gt:0',
+                'decimal:0,4',
                 function ($attribute, $value, Closure $fail) {
                     $deliveryOrderDetailId = $this->route('deliveryOrderDetail');
                     $deliveryOrderDetail = DeliveryOrderDetail::find($deliveryOrderDetailId);
@@ -33,7 +33,7 @@ class DetailUpdateRequest extends FormRequest
 
                     $remaining = SalesOrderDetail::normalizeQty($salesOrderDetail->qty - $alreadyScheduled);
 
-                    if (round((float) $value, 1) > $remaining) {
+                    if (round((float) $value, 4) > $remaining) {
                         $fail("Qty melebihi sisa yang tersedia. Sisa: {$remaining}, diminta: {$value}.");
 
                         return;
@@ -51,7 +51,7 @@ class DetailUpdateRequest extends FormRequest
     {
         return [
             'qty.required' => 'Qty wajib diisi.',
-            'qty.min' => 'Qty minimal 0.1.',
+            'qty.gt' => 'Qty harus lebih dari 0.',
         ];
     }
 }

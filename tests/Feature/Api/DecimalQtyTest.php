@@ -64,14 +64,21 @@ class DecimalQtyTest extends TestCase
         $this->assertStringContainsString('<QUANTITY>1.5</QUANTITY>', $this->get("/api/sales-orders/{$id}/export-xml")->assertOk()->getContent());
     }
 
-    public function test_qty_must_make_whole_stocks_and_have_one_decimal(): void
+    public function test_qty_must_make_whole_stocks_and_have_at_most_four_decimals(): void
     {
         [$warehouse, $unit, $reseller] = $this->context(4);
 
         $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 1.1))
             ->assertStatus(422)->assertExactJson(['message' => 'Qty 1.1 '.$unit->name.' × 4 = 4.4 stok, harus bilangan bulat.']);
+        $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 0.1))
+            ->assertStatus(422)->assertExactJson(['message' => 'Qty 0.1 '.$unit->name.' × 4 = 0.4 stok, harus bilangan bulat.']);
         $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 1.5))->assertStatus(201);
-        $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 1.25))
+        $id = $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 0.25))->assertStatus(201)->json('data.id');
+        $line = SalesOrderDetail::where('sales_order_id', $id)->sole();
+        $this->assertSame([0.25, 1], [$line->qty, $line->stockQty()]);
+        $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 1.12345))
+            ->assertStatus(422)->assertJsonValidationErrors('items.0.qty');
+        $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 0))
             ->assertStatus(422)->assertJsonValidationErrors('items.0.qty');
 
         $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 1.5, true))->assertStatus(422);
@@ -121,5 +128,25 @@ class DecimalQtyTest extends TestCase
         $this->assertSame([0.5, 2], [$line->qty, $line->stockQty()]);
 
         $this->postJson('/api/invoices', [...$payload, 'items' => [[...$payload['items'][0], 'qty' => 1, 'total_price' => 10000]]])->assertStatus(422);
+    }
+
+    public function test_a_third_rounded_to_four_decimals_counts_as_whole_stocks(): void
+    {
+        [$warehouse, $unit, $reseller] = $this->context(3);
+
+        $id = $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 1))->assertStatus(201)->json('data.id');
+        $so = SalesOrder::findOrFail($id);
+        $detail = $so->details()->sole();
+        $attach = fn ($qty) => $this->postJson('/api/delivery-orders/'.$this->makeDeliveryOrder($so->setRelation('details', collect()))->id.'/attach', ['details' => [['sales_order_detail_id' => $detail->id, 'qty' => $qty]]]);
+
+        $attach(0.5)->assertStatus(422);
+        $attach(0.3333)->assertOk();
+        $attach(0.6667)->assertOk();
+
+        $this->assertSame([1, 2], DeliveryOrderDetail::where('sales_order_detail_id', $detail->id)->orderBy('id')->get()
+            ->map(fn ($line) => $detail->stockQty($line->qty))->all());
+        $this->assertSame(0, $detail->fresh()->remaining_qty);
+
+        $this->postJson('/api/sales-orders', $this->payload($warehouse, $unit, $reseller, 0.3333))->assertStatus(201);
     }
 }

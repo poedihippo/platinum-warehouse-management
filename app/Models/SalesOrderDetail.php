@@ -99,9 +99,10 @@ class SalesOrderDetail extends Model
      */
     public function isWholeStockQty(int|float $qty): bool
     {
-        $stocks = $qty * max(1, (int) $this->multiply_qty);
+        $multiply = max(1, (int) $this->multiply_qty);
+        $stocks = $qty * $multiply;
 
-        return abs($stocks - round($stocks)) < 0.000001;
+        return abs($stocks - round($stocks)) <= min(0.49, max(0.000001, $multiply * 0.00005));
     }
 
     /**

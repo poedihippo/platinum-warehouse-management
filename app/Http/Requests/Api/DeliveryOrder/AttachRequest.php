@@ -56,8 +56,8 @@ class AttachRequest extends FormRequest
             'details.*.qty' => [
                 'required',
                 'numeric',
-                'min:0.1',
-                'decimal:0,1',
+                'gt:0',
+                'decimal:0,4',
                 function ($attribute, $value, Closure $fail) {
                     // Ambil index dari attribute, contoh: details.0.qty
                     $index = explode('.', $attribute)[1];
@@ -79,7 +79,7 @@ class AttachRequest extends FormRequest
 
                     $remaining = SalesOrderDetail::normalizeQty($salesOrderDetail->qty - $alreadyScheduled);
 
-                    if (round((float) $value, 1) > $remaining) {
+                    if (round((float) $value, 4) > $remaining) {
                         $fail("Qty melebihi sisa yang tersedia. Sisa: {$remaining}, diminta: {$value}.");
 
                         return;
@@ -100,7 +100,7 @@ class AttachRequest extends FormRequest
             'details.*.sales_order_detail_id.required' => 'Sales order detail ID wajib diisi.',
             'details.*.sales_order_detail_id.exists' => 'Sales order detail tidak ditemukan.',
             'details.*.qty.required' => 'Qty wajib diisi.',
-            'details.*.qty.min' => 'Qty minimal 1.',
+            'details.*.qty.gt' => 'Qty harus lebih dari 0.',
         ];
     }
 }

@@ -51,7 +51,7 @@ class InvoiceService implements InvoiceServiceInterface
             if (isset($item['is_qty_in_stock_units']) && ! filter_var($item['is_qty_in_stock_units'], FILTER_VALIDATE_BOOLEAN)) {
                 $requiredQty *= max(1, (int) DB::table('product_units')->where('id', $item['product_unit_id'])->value('multiply_qty'));
             }
-            $requiredQty = (int) ceil(round($requiredQty, 4));
+            $requiredQty = (int) ceil(round($requiredQty, 3));
 
             $stocks = Stock::whereAvailableStock()
                 ->whereNull('description')
