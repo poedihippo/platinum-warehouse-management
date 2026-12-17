@@ -21,6 +21,7 @@ class ProductUnit extends Model
         'price',
         // 'description',
         'code',
+        'sku',
         'is_generate_qr',
         'is_ppn',
         // 'is_auto_tempel',
@@ -77,7 +78,7 @@ class ProductUnit extends Model
 
     public function scopeSearch(Builder $query, string $value)
     {
-        return $query->where(fn ($q) => $q->where('name', 'like', "%$value%")->orWhere('code', 'like', "%$value%"));
+        return $query->where(fn ($q) => $q->where('name', 'like', "%$value%")->orWhere('code', 'like', "%$value%")->orWhere('sku', 'like', "%$value%"));
     }
 
     public function scopeWhereProductBrandId(Builder $query, $id)

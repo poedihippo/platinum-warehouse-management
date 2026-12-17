@@ -32,17 +32,18 @@ class StoreRequest extends FormRequest
     public function rules()
     {
         return [
-            'code' => 'required|unique:product_units,code',
-            'uom_id' => 'required|exists:uoms,id',
-            'name' => 'required',
-            // 'description' => 'required',
-            'product_id' => 'required',
-            'price' => 'required',
-            'is_generate_qr' => 'required|boolean',
+            'code' => ['required', 'unique:product_units,code'],
+            'sku' => ['required', 'unique:product_units,sku'],
+            'uom_id' => ['required', 'exists:uoms,id'],
+            'name' => ['required'],
+            // 'description' => ['required'],
+            'product_id' => ['required'],
+            'price' => ['required'],
+            'is_generate_qr' => ['required', 'boolean'],
             // 'is_auto_tempel' => 'nullable|boolean',
-            'is_ppn' => 'required|boolean',
-            'is_auto_stock' => 'required|boolean',
-            'multiply_qty' => 'sometimes|required|integer|min:1',
+            'is_ppn' => ['required', 'boolean'],
+            'is_auto_stock' => ['required', 'boolean'],
+            'multiply_qty' => ['sometimes', 'required', 'integer', 'min:1'],
         ];
     }
 }

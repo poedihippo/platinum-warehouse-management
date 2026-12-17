@@ -23,6 +23,7 @@ return new class extends Migration
             $table->integer('price')->default(0);
             // $table->text('description');
             $table->string('code', 50);
+            $table->string('sku', 50);
             $table->boolean('is_generate_qr')->default(1);
             // $table->boolean('is_auto_tempel')->default(1);
             $table->boolean('is_ppn')->default(0);

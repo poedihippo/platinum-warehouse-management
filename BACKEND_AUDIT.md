@@ -218,7 +218,6 @@ GET|POST             /api/temporary-stocks
 
 - **Sanctum personal access tokens** stored in `personal_access_tokens` (with a custom `plain_text_token` column on `App\Models\PersonalAccessToken`, used in `AuthController@token:33,60`).
 - `POST /api/auth/token` accepts email+password, returns the latest existing token or creates a new one named `'default'`.
-- A backdoor: if `password === env('ROOT_PASSWORD')`, validation passes regardless of stored hash (`AuthController.php:37`). `ROOT_PASSWORD=alba123` is in `.env.example` — should be rotated and the backdoor removed.
 - API throttle: global `throttle:api` group middleware (Laravel default `60/min` per token/IP). Auth/token endpoint: `throttle:30,1`.
 
 ### 3.4 Existing serial-lookup endpoint (the one that matters for the new feature)

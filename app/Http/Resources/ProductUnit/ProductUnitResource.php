@@ -27,6 +27,7 @@ class ProductUnitResource extends JsonResource
             'points_per_unit' => (int) ($this->points_per_unit ?? 0),
             // 'description' => $this->description,
             'code' => $this->code,
+            'sku' => $this->sku,
             'is_generate_qr' => $this->is_generate_qr,
             // 'is_auto_tempel' => $this->is_auto_tempel,
             'is_ppn' => $this->is_ppn,

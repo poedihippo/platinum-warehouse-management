@@ -38,17 +38,18 @@ class UpdateRequest extends FormRequest
     public function rules()
     {
         return [
-            'code' => 'required|unique:product_units,code,'.$this->product_unit?->id,
-            'uom_id' => 'required|exists:uoms,id',
-            'name' => 'required',
-            // 'description' => 'required',
-            'product_id' => 'required',
-            'price' => 'required',
-            'is_generate_qr' => 'required|boolean',
+            'code' => ['required', 'unique:product_units,code,' . $this->product_unit?->id],
+            'sku' => ['required', 'unique:product_units,sku,' . $this->product_unit?->id],
+            'uom_id' => ['required', 'exists:uoms,id'],
+            'name' => ['required'],
+            // 'description' => ['required'],
+            'product_id' => ['required'],
+            'price' => ['required'],
+            'is_generate_qr' => ['required', 'boolean'],
             // 'is_auto_tempel' => 'nullable|boolean',
-            'is_ppn' => 'required|boolean',
-            'is_auto_stock' => 'required|boolean',
-            'multiply_qty' => 'sometimes|required|integer|min:1',
+            'is_ppn' => ['required', 'boolean'],
+            'is_auto_stock' => ['required', 'boolean'],
+            'multiply_qty' => ['sometimes', 'required', 'integer', 'min:1'],
         ];
     }
 }
